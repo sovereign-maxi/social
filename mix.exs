@@ -16,7 +16,6 @@ defmodule Social.MixProject do
 
       # Docs
       name: "Social",
-      source_url: "https://github.com/perp-walk/perp-walk",
       docs: [
         main: "Social",
         extras: ["README.md"]
