@@ -39,8 +39,13 @@ defmodule Social.Notifications do
             whale_alerts: false
           }
         },
-        resolve_mention: fn username -> "pubkey_hash" end  # Optional
+        resolve_mention: fn username -> "pubkey_hash" end,  # Optional
+        recipient_pubkey_hash: "pubkey_hash"  # Required for rekt/settlement notifications
       }
+
+  Feed entries are broadcast-bound and must never carry the author's
+  `pubkey_hash` — pass the intended recipient via `:recipient_pubkey_hash`
+  when checking rekt/settlement events for direct notifications.
   """
 
   @type notification :: %{
@@ -118,7 +123,7 @@ defmodule Social.Notifications do
 
   # REKT notifications
   def should_notify?(%Social.Events.FeedEntryCreated{type: :rekt} = event, context) do
-    pubkey_hash = Map.get(event.metadata, :pubkey_hash)
+    pubkey_hash = recipient_pubkey_hash(event, context)
 
     if pubkey_hash && notification_enabled?(pubkey_hash, :rekt_alerts, context) do
       {:notify,
@@ -136,7 +141,7 @@ defmodule Social.Notifications do
 
   # Bet settlement notifications
   def should_notify?(%Social.Events.FeedEntryCreated{type: :bet_settled} = event, context) do
-    pubkey_hash = Map.get(event.metadata, :pubkey_hash)
+    pubkey_hash = recipient_pubkey_hash(event, context)
 
     if pubkey_hash && notification_enabled?(pubkey_hash, :settlement_alerts, context) do
       outcome = if event.metadata[:won], do: "won", else: "lost"
@@ -181,6 +186,15 @@ defmodule Social.Notifications do
   # ─────────────────────────────────────────────────────────────
   # Helpers
   # ─────────────────────────────────────────────────────────────
+
+  # FeedEntryCreated is broadcast-bound and must never carry the
+  # author's pubkey_hash — the pseudonymous model breaks if that
+  # link leaks into a public feed. Direct notifications therefore
+  # take the recipient from context; the metadata fallback keeps
+  # pre-enriched private events working.
+  defp recipient_pubkey_hash(event, context) do
+    Map.get(context, :recipient_pubkey_hash) || Map.get(event.metadata, :pubkey_hash)
+  end
 
   @doc """
   Extracts @mentions from message content.
@@ -253,5 +267,6 @@ defmodule Social.Notifications do
 
   defp format_sats(sats) when sats >= 100_000_000, do: "#{Float.round(sats / 100_000_000, 2)} BTC"
   defp format_sats(sats) when sats >= 1_000_000, do: "#{div(sats, 1_000_000)}M sats"
-  defp format_sats(sats), do: "#{div(sats, 1000)}k sats"
+  defp format_sats(sats) when sats >= 1_000, do: "#{div(sats, 1000)}k sats"
+  defp format_sats(sats), do: "#{sats} sats"
 end

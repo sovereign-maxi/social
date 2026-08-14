@@ -78,6 +78,29 @@ defmodule Social.ChatTest do
       assert {:error, :too_long, [%ChatMessageRejected{reason: :too_long}]} = Chat.handle(event)
     end
 
+    test "length cap applies to the escaped output" do
+      # 120 raw '&' chars escape to 600 chars — over the 500 cap even
+      # though the raw input is only 120.
+      event = Factories.chat_message_received(%{content: String.duplicate("&", 120)})
+
+      assert {:error, :too_long, [%ChatMessageRejected{reason: :too_long}]} = Chat.handle(event)
+    end
+
+    test "rejects a future-dated message" do
+      future = DateTime.add(DateTime.utc_now(), 3_600, :second)
+      event = Factories.chat_message_received(%{timestamp: future})
+
+      assert {:error, :timestamp_in_future, [%ChatMessageRejected{reason: :timestamp_in_future}]} =
+               Chat.handle(event)
+    end
+
+    test "tolerates small client clock skew" do
+      skewed = DateTime.add(DateTime.utc_now(), 30, :second)
+      event = Factories.chat_message_received(%{timestamp: skewed})
+
+      assert {:ok, [%ChatMessageValidated{}]} = Chat.handle(event)
+    end
+
     test "rejects blocked content" do
       event = Factories.chat_message_received(%{content: "This is spam!"})
 
@@ -183,6 +206,27 @@ defmodule Social.ChatTest do
 
       assert {:error, :empty, [%ChatMessageEditRejected{reason: :empty}]} =
                Chat.edit(event, %{message: message})
+    end
+
+    test "rejects edit into blocked content" do
+      message = %{pubkey_hash: "user1", content: "totally clean", timestamp: DateTime.utc_now()}
+
+      event =
+        Factories.chat_message_edit_requested(%{
+          pubkey_hash: "user1",
+          new_content: "buy my scam now"
+        })
+
+      assert {:error, :blocked_content, [%ChatMessageEditRejected{reason: :blocked_content}]} =
+               Chat.edit(event, %{message: message})
+    end
+
+    test "a future-dated stored message gets the standard window, not an extended one" do
+      future = DateTime.add(DateTime.utc_now(), 86_400, :second)
+      message = %{pubkey_hash: "user1", content: "Hello", timestamp: future}
+
+      assert {:ok, remaining} = Chat.editable?(message, pubkey_hash: "user1")
+      assert remaining <= Chat.edit_window_seconds()
     end
   end
 

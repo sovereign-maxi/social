@@ -72,6 +72,17 @@ defmodule Social.PrivacyTest do
       assert hd(filtered).pubkey_hash == "public_user"
     end
 
+    test "excludes entries with no identity (fail closed)" do
+      entries = [
+        %{pubkey_hash: "public_user", pnl_sats: 5000},
+        %{pnl_sats: 9_999, note: "no identity key"}
+      ]
+
+      filtered = Privacy.filter_public(entries, %{})
+
+      assert [%{pubkey_hash: "public_user"}] = filtered
+    end
+
     test "handles pubkey field" do
       entries = [
         %{pubkey: "public_user", pnl_sats: 5000},

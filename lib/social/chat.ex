@@ -40,11 +40,21 @@ defmodule Social.Chat do
     min_length: 1,
     blocked_patterns: [~r/\b(spam|scam)\b/i],
     rate_limit_messages: 10,
+    # Consumed by the app-side window limiter, not by this library —
+    # handle/2 only reads :rate_limit_messages from the caller's
+    # context. Present so the app's limiter and the chat validator
+    # share one config map.
     rate_limit_window_seconds: 60
   }
 
   @edit_window_seconds 300
   @delete_window_seconds 600
+
+  # Tolerance for client clock skew on ingest. Event timestamps are
+  # caller-supplied; anything beyond this is rejected, because a
+  # future-dated message would otherwise hold its edit/delete window
+  # open into real time. Parents should timestamp server-side.
+  @timestamp_skew_seconds 60
 
   # ─────────────────────────────────────────────────────────────
   # Message Handling
@@ -80,9 +90,13 @@ defmodule Social.Chat do
           {:ok, [ChatMessageValidated.t()]} | {:error, atom(), [ChatMessageRejected.t()]}
   def handle(%ChatMessageReceived{} = event, context \\ %{}) do
     config = Map.get(context, :config, @default_config)
+    sanitized = sanitize(event.content)
 
-    with :ok <- validate_length(event.content, config),
+    with :ok <- validate_timestamp(event.timestamp),
          :ok <- validate_content(event.content, config),
+         # Length is measured on the ESCAPED output — that is what
+         # gets stored and rendered, so the cap must apply there.
+         :ok <- validate_length(sanitized, config),
          :ok <- validate_rate_limit(context, config) do
       {:ok,
        [
@@ -90,7 +104,7 @@ defmodule Social.Chat do
            id: generate_id(),
            pubkey_hash: event.pubkey_hash,
            pseudonym: event.pseudonym,
-           content: sanitize(event.content),
+           content: sanitized,
            room: event.room,
            timestamp: event.timestamp,
            version: 1
@@ -146,6 +160,7 @@ defmodule Social.Chat do
     message = Map.get(context, :message)
     config = Map.get(context, :config, @default_config)
     edit_window = Map.get(config, :edit_window_seconds, @edit_window_seconds)
+    sanitized = sanitize(event.new_content)
 
     cond do
       is_nil(message) ->
@@ -157,11 +172,16 @@ defmodule Social.Chat do
       window_expired?(message.timestamp, edit_window) ->
         reject_edit(event, :edit_window_expired)
 
-      String.length(event.new_content) > config.max_length ->
+      String.length(sanitized) > config.max_length ->
         reject_edit(event, :too_long)
 
-      String.length(String.trim(event.new_content)) < config.min_length ->
+      String.length(sanitized) < config.min_length ->
         reject_edit(event, :empty)
+
+      # The filter applies on edit exactly as on ingest — otherwise
+      # a clean-then-edit shuffle bypasses moderation entirely.
+      blocked_content?(event.new_content, config) ->
+        reject_edit(event, :blocked_content)
 
       true ->
         {:ok,
@@ -170,7 +190,7 @@ defmodule Social.Chat do
              message_id: event.message_id,
              pubkey_hash: event.pubkey_hash,
              old_content: message.content,
-             new_content: sanitize(event.new_content),
+             new_content: sanitized,
              edited_at: event.timestamp,
              timestamp: event.timestamp,
              version: 1
@@ -251,6 +271,10 @@ defmodule Social.Chat do
   - `message` - The message struct with `:timestamp` and `:pubkey_hash`
   - `opts` - Optional config: `:pubkey_hash` (requester), `:window_seconds`
 
+  WARNING: omitting `:pubkey_hash` skips the ownership check entirely.
+  This is a display helper only — the mutation path (`edit/2`) always
+  enforces ownership.
+
   ## Returns
 
   - `{:ok, seconds_remaining}` - Message is editable, returns remaining time
@@ -283,6 +307,10 @@ defmodule Social.Chat do
 
   - `message` - The message struct with `:timestamp` and `:pubkey_hash`
   - `opts` - Optional config: `:pubkey_hash` (requester), `:window_seconds`
+
+  WARNING: omitting `:pubkey_hash` skips the ownership check entirely.
+  This is a display helper only — the mutation path (`delete/2`)
+  always enforces ownership.
 
   ## Returns
 
@@ -347,8 +375,27 @@ defmodule Social.Chat do
   end
 
   defp validate_content(content, config) do
-    if Enum.any?(config.blocked_patterns, &Regex.match?(&1, content)) do
+    if blocked_content?(content, config) do
       {:error, :blocked_content}
+    else
+      :ok
+    end
+  end
+
+  defp blocked_content?(content, config) do
+    Enum.any?(config.blocked_patterns, &Regex.match?(&1, content))
+  end
+
+  # Ingest gate for the timestamp-trust problem: a future-dated
+  # message would hold its edit/delete window open into real time.
+  # Small skew is tolerated for client clocks.
+  defp validate_timestamp(timestamp) do
+    if DateTime.compare(
+         timestamp,
+         DateTime.add(DateTime.utc_now(), @timestamp_skew_seconds, :second)
+       ) ==
+         :gt do
+      {:error, :timestamp_in_future}
     else
       :ok
     end
@@ -410,11 +457,14 @@ defmodule Social.Chat do
   end
 
   defp window_expired?(message_time, window_seconds) do
-    DateTime.diff(DateTime.utc_now(), message_time, :second) > window_seconds
+    # max(0, …): a future-dated stored timestamp reads as "just
+    # happened" — it gets the standard window, never an extended one.
+    elapsed = max(DateTime.diff(DateTime.utc_now(), message_time, :second), 0)
+    elapsed > window_seconds
   end
 
   defp check_window(message_time, window_seconds) do
-    elapsed = DateTime.diff(DateTime.utc_now(), message_time, :second)
+    elapsed = max(DateTime.diff(DateTime.utc_now(), message_time, :second), 0)
     remaining = window_seconds - elapsed
 
     if remaining > 0 do

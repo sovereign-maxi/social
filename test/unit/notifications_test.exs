@@ -149,6 +149,42 @@ defmodule Social.NotificationsTest do
 
       assert :skip = Notifications.should_notify?(event, context)
     end
+
+    test "notifies via context recipient when the entry carries no pubkey_hash" do
+      # Feed entries built by Social.Feed never carry pubkey_hash —
+      # the direct-notification recipient arrives via context.
+      event = %FeedEntryCreated{
+        id: "entry1",
+        type: :rekt,
+        pseudonym: "NGMI",
+        content: "NGMI got REKT!",
+        metadata: %{market: "BTCUSD", side: :long},
+        timestamp: DateTime.utc_now()
+      }
+
+      context = %{
+        recipient_pubkey_hash: "user1",
+        user_settings: %{"user1" => %{rekt_alerts: true}}
+      }
+
+      {:notify, notification} = Notifications.should_notify?(event, context)
+
+      assert notification.pubkey_hash == "user1"
+      assert notification.type == :rekt
+    end
+
+    test "skips when no recipient is available at all" do
+      event = %FeedEntryCreated{
+        id: "entry1",
+        type: :rekt,
+        pseudonym: "NGMI",
+        content: "NGMI got REKT!",
+        metadata: %{market: "BTCUSD"},
+        timestamp: DateTime.utc_now()
+      }
+
+      assert :skip = Notifications.should_notify?(event, %{})
+    end
   end
 
   describe "should_notify?/2 for bet settlements" do
@@ -189,6 +225,21 @@ defmodule Social.NotificationsTest do
       {:notify, notification} = Notifications.should_notify?(event, context)
 
       assert String.contains?(notification.body, "lost")
+    end
+
+    test "sub-1000-sats settlement renders the raw amount" do
+      event = %FeedEntryCreated{
+        id: "entry1",
+        type: :bet_settled,
+        pseudonym: "Winner",
+        content: "Winner won 500 sats",
+        metadata: %{pubkey_hash: "user1", won: true, pnl_sats: 500},
+        timestamp: DateTime.utc_now()
+      }
+
+      {:notify, notification} = Notifications.should_notify?(event, %{})
+
+      assert notification.body == "You won 500 sats"
     end
   end
 

@@ -79,7 +79,9 @@ defmodule Social.Leaderboard do
       event.positions
       |> filter_by_period(event.period)
       |> rank_by_type(event.type)
-      |> Enum.take(event.limit)
+      # max/2: Enum.take/2 with a negative count takes from the END —
+      # a bogus negative limit would rank the worst performers.
+      |> Enum.take(max(event.limit, 0))
       |> Enum.with_index(1)
       |> Enum.map(fn {entry, rank} -> Map.put(entry, :rank, rank) end)
 

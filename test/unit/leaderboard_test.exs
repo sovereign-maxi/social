@@ -61,6 +61,20 @@ defmodule Social.LeaderboardTest do
 
       assert computed.entries == []
     end
+
+    test "negative limit yields no entries, not the worst performers" do
+      positions = Factories.build_positions(20)
+
+      event =
+        Factories.leaderboard_requested(:pnl, %{
+          positions: positions,
+          limit: -5
+        })
+
+      {:ok, [computed]} = Leaderboard.handle(event)
+
+      assert computed.entries == []
+    end
   end
 
   describe "rank_by_pnl/1 - tie breaking" do

@@ -44,7 +44,7 @@ defmodule Social.Events do
             timestamp: DateTime.t(),
             version: pos_integer()
           }
-    # reason: :too_long | :rate_limited | :blocked_content | :empty
+    # reason: :too_long | :rate_limited | :blocked_content | :empty | :timestamp_in_future
     defstruct [:pubkey_hash, :reason, :timestamp, version: 1]
   end
 
@@ -91,7 +91,7 @@ defmodule Social.Events do
             timestamp: DateTime.t(),
             version: pos_integer()
           }
-    # reason: :not_found | :not_owner | :edit_window_expired | :too_long
+    # reason: :not_found | :not_owner | :edit_window_expired | :too_long | :empty | :blocked_content
     defstruct [:message_id, :pubkey_hash, :reason, :timestamp, version: 1]
   end
 

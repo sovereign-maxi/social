@@ -147,7 +147,7 @@ defmodule Social.Moderation do
     expires_at =
       case event.duration_seconds do
         nil -> nil
-        seconds -> DateTime.add(event.timestamp, seconds, :second)
+        seconds -> DateTime.add(effective_from(event.timestamp), seconds, :second)
       end
 
     {:ok,
@@ -200,7 +200,7 @@ defmodule Social.Moderation do
       expires_at =
         case event.duration_seconds do
           nil -> nil
-          seconds -> DateTime.add(event.timestamp, seconds, :second)
+          seconds -> DateTime.add(effective_from(event.timestamp), seconds, :second)
         end
 
       {:ok,
@@ -306,5 +306,13 @@ defmodule Social.Moderation do
       author = Map.get(msg, :author_pubkey_hash) || Map.get(msg, :pubkey_hash)
       visibility(viewer_pubkey_hash, author, context) == :visible
     end)
+  end
+
+  # Event timestamps are caller-supplied. Clamping future dates to
+  # "now" keeps a bogus future timestamp from stretching a mute/ban
+  # duration into real time.
+  defp effective_from(timestamp) do
+    now = DateTime.utc_now()
+    if DateTime.compare(timestamp, now) == :gt, do: now, else: timestamp
   end
 end

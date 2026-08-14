@@ -106,7 +106,9 @@ defmodule Social.Privacy do
 
   ## Returns
 
-  - List of entries from users without privacy mode enabled
+  - List of entries from users without privacy mode enabled.
+    Entries carrying no `:pubkey_hash`/`:pubkey` identity are
+    EXCLUDED — the filter fails closed on uncheckable rows.
 
   ## Examples
 
@@ -122,8 +124,12 @@ defmodule Social.Privacy do
   @spec filter_public([map()], map()) :: [map()]
   def filter_public(entries, context) do
     Enum.filter(entries, fn entry ->
-      pubkey_hash = Map.get(entry, :pubkey_hash) || Map.get(entry, :pubkey)
-      public?(pubkey_hash, context)
+      case Map.get(entry, :pubkey_hash) || Map.get(entry, :pubkey) do
+        # Fail closed: an entry with no identity can't be
+        # privacy-checked, so it doesn't belong in a public listing.
+        nil -> false
+        pubkey_hash -> public?(pubkey_hash, context)
+      end
     end)
   end
 

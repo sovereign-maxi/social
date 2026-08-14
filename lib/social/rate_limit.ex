@@ -5,6 +5,12 @@ defmodule Social.RateLimit do
   This module provides helpers for apps to implement rate limiting.
   State is managed by the app (ETS, GenServer, etc).
 
+  Windows are FIXED, not sliding: a window starts on the first action
+  after the previous one expires. Up to 2× the limit can land at a
+  boundary (N actions at the end of window A, N more at the start of
+  window B). Acceptable for chat-grade abuse control; don't use these
+  helpers where a hard per-interval ceiling is load-bearing.
+
   ## Usage
 
       # Initialize state for a user
@@ -100,7 +106,7 @@ defmodule Social.RateLimit do
   ## Parameters
 
   - `state` - Current rate limit state
-  - `window_seconds` - Size of the sliding window
+  - `window_seconds` - Size of the fixed window
 
   ## Returns
 
@@ -137,7 +143,7 @@ defmodule Social.RateLimit do
   ## Parameters
 
   - `state` - Current rate limit state
-  - `window_seconds` - Size of the sliding window
+  - `window_seconds` - Size of the fixed window
   - `now` - Current time in seconds (monotonic)
 
   ## Returns
@@ -168,7 +174,7 @@ defmodule Social.RateLimit do
 
   - `state` - Current rate limit state
   - `max_count` - Maximum allowed in window
-  - `window_seconds` - Size of the sliding window
+  - `window_seconds` - Size of the fixed window
 
   ## Returns
 
@@ -237,7 +243,7 @@ defmodule Social.RateLimit do
 
   - `state` - Current rate limit state
   - `max_count` - Maximum allowed in window
-  - `window_seconds` - Size of the sliding window
+  - `window_seconds` - Size of the fixed window
 
   ## Returns
 
@@ -269,7 +275,7 @@ defmodule Social.RateLimit do
   ## Parameters
 
   - `state` - Current rate limit state
-  - `window_seconds` - Size of the sliding window
+  - `window_seconds` - Size of the fixed window
 
   ## Returns
 

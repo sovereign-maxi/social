@@ -28,6 +28,23 @@ defmodule Social.FeedTest do
       assert entry.metadata.stake_sats == 5000
     end
 
+    test "escapes HTML in pseudonym" do
+      event =
+        Factories.feed_entry_requested(:bet_placed, %{
+          data: %{
+            pseudonym: "<script>alert(1)</script>",
+            stake_sats: 5000,
+            direction: :up,
+            market: "BTCUSD"
+          }
+        })
+
+      {:ok, [entry]} = Feed.handle(event)
+
+      refute String.contains?(entry.content, "<script>")
+      assert entry.pseudonym == "&lt;script&gt;alert(1)&lt;/script&gt;"
+    end
+
     test "creates bet_settled feed entry for win" do
       event =
         Factories.feed_entry_requested(:bet_settled, %{

@@ -83,6 +83,22 @@ defmodule Social.ModerationTest do
 
       assert muted.expires_at == nil
     end
+
+    test "a future-dated event timestamp cannot stretch the mute" do
+      now = DateTime.utc_now()
+      future = DateTime.add(now, 86_400, :second)
+
+      event =
+        Factories.mute_user_requested(%{
+          duration_seconds: 3600,
+          timestamp: future
+        })
+
+      {:ok, [muted]} = Moderation.mute(event)
+
+      # Clamped to now + duration — never future + duration.
+      assert DateTime.diff(muted.expires_at, now, :second) <= 3600
+    end
   end
 
   describe "ban_from_room/2" do

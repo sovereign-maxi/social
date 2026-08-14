@@ -2,6 +2,8 @@
 
 Stateless social feature primitives: chat message handling, activity feeds, leaderboard calculations, and whale alerts.
 
+Source: [github.com/sovereign-maxi/social](https://github.com/sovereign-maxi/social)
+
 ## Installation
 
 Add `social` to your dependencies in `mix.exs`:
@@ -50,6 +52,11 @@ end
 | `Social.Feed` | Activity feed entry generation |
 | `Social.Leaderboard` | Ranking calculations |
 | `Social.Alerts` | Whale alerts and milestone detection |
+| `Social.Moderation` | User blocking, muting, and room bans |
+| `Social.Notifications` | Push-notification event hooks |
+| `Social.Privacy` | Privacy-mode operations |
+| `Social.RateLimit` | Fixed-window rate-limit helpers |
+| `Social.Events` | Domain event structs |
 
 ## Usage
 
@@ -304,4 +311,4 @@ end
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).

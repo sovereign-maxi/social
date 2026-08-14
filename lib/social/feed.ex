@@ -53,7 +53,7 @@ defmodule Social.Feed do
   """
   @spec handle(FeedEntryRequested.t()) :: {:ok, [FeedEntryCreated.t()]}
   def handle(%FeedEntryRequested{} = event) do
-    entry = build_entry(event.type, event.data, event.timestamp)
+    entry = build_entry(event.type, escape_pseudonym(event.data), event.timestamp)
     {:ok, [entry]}
   end
 
@@ -246,6 +246,26 @@ defmodule Social.Feed do
   # ─────────────────────────────────────────────────────────────
   # Helpers
   # ─────────────────────────────────────────────────────────────
+
+  # The pseudonym is user-controlled text rendered into every entry.
+  # Escape it once at the boundary rather than trusting each builder —
+  # same escaping contract as the chat sanitizer, so a pseudonym
+  # displays identically in chat and feed.
+  defp escape_pseudonym(data) do
+    case Map.get(data, :pseudonym) do
+      pseudonym when is_binary(pseudonym) -> Map.put(data, :pseudonym, escape_html(pseudonym))
+      _other -> data
+    end
+  end
+
+  defp escape_html(content) do
+    content
+    |> String.replace("&", "&amp;")
+    |> String.replace("<", "&lt;")
+    |> String.replace(">", "&gt;")
+    |> String.replace("\"", "&quot;")
+    |> String.replace("'", "&#39;")
+  end
 
   defp generate_id do
     :crypto.strong_rand_bytes(16) |> Base.encode16(case: :lower)
