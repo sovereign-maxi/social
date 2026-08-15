@@ -44,7 +44,7 @@ defmodule Social.MixProject do
 
   defp deps do
     [
-      {:core, path: "../core"},
+      {:decimal, "~> 3.0"},
 
       # Dev/Test
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},

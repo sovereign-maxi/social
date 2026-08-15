@@ -304,7 +304,7 @@ mix credo --strict
 ```elixir
 defp deps do
   [
-    {:core, path: "../core"}
+    {:decimal, "~> 3.0"}
   ]
 end
 ```
